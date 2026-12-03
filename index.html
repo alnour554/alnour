@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>النور | استشارات زراعية ومنتجات زراعية في مصر</title>
+<style>
+:root{--g:#14452c;--gl:#e3efe6;--bg:#f6f8f4;--ink:#1c2620;--mut:#5b6a60;--line:#d6dfd8;--bad:#b3261e;--a:#c98a1b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Tahoma,Arial,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:22px 0 8px}
+a{color:var(--g)}
+.nav{background:var(--g);padding:10px 16px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.nav a{color:#fff;text-decoration:none}.brand{font-weight:700;font-size:18px;margin-inline-end:auto}
+.c{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.m{color:var(--mut);font-size:14px}
+input,select,textarea{font:inherit;width:100%;padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:8px;background:#fff}
+button,.btn{font:inherit;background:var(--g);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;text-decoration:none;display:inline-block}
+button.x{background:var(--bad)}button.s{background:#fff;color:var(--g);border:1px solid var(--g)}
+:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+.b{background:var(--gl);color:var(--g);border-radius:6px;padding:0 8px;font-size:13px}
+.er{color:var(--bad)}.ok{color:var(--g)}
+.ms{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto;margin:10px 0}
+.g{background:var(--gl);padding:6px 12px;border-radius:10px;max-width:85%}.g.me{align-self:flex-end;background:var(--g);color:#fff}
+.t{position:fixed;inset-inline:12px;bottom:14px;background:var(--ink);color:#fff;padding:10px 14px;border-radius:10px}
+</style>
+</head>
+<body>
+<nav class="nav"><a class="brand" href="#/">النور 🌿</a><span id="nv"></span></nav>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SB_URL='https://irylyucidyzsalxnybao.supabase.co',
+SB_KEY='sb_publishable_DyY16JDpGkH4AMG7FgX1rg_PbeyYGmz',
+WALLET='';   // اكتب رقم محفظة فودافون كاش هنا بين العلامتين
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const ST={awaiting_payment:'مستني الدفع',under_review:'التحويل قيد المراجعة',confirmed:'مؤكد',rejected:'مرفوض'},
+F=['أمراض النبات والآفات','التربة والتسميد','الري والمياه','الإنتاج الحيواني والدواجن','البساتين والخضر','الصوب والمشاريع الصغيرة','حاجة تانية'];
+let me=null,pf=null,tm=null,cid=0,mode='login';
+const $=s=>document.querySelector(s),
+e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),
+out=h=>{$('#app').innerHTML=h},
+err=m=>{const x=$('#er');if(x)x.textContent=m},
+V=id=>($('#'+id)?.value||'').trim();
+
+async function setUser(s){
+  me=s?s.user:null;pf=null;
+  if(me)pf=(await sb.from('profiles').select('*').eq('id',me.id).single()).data;
+  $('#nv').innerHTML=me?`<a href="#/">الخبراء</a> &nbsp; <a href="#/my">حجوزاتي</a> &nbsp; ${pf?.role=='admin'?'<a href="#/admin">الإدارة</a> &nbsp; ':''}<a href="#" onclick="out_()">خروج</a>`:'<a href="#/login">دخول / حساب جديد</a>';
+}
+async function out_(){await sb.auth.signOut();location.hash='#/'}
+
+async function route(){
+  clearInterval(tm);
+  const [p,a]=location.hash.slice(2).split('/');
+  out('<p class="m">جاري التحميل...</p>');
+  await ({login:Login,book:Book,my:My,chat:Chat,admin:Admin}[p]||Home)(a);
+}
+
+async function Home(){
+  const {data}=await sb.from('experts_public').select('*');
+  out(`<h1>استشارات زراعية من متخصصين</h1><p class="m">اختار خبير واشرح مشكلتك وكلّمه جوه المنصة. التواصل كله بيتم هنا ومفيش أرقام بتتبادل.</p><h2>الخبراء</h2>`+
+  ((data||[]).map(x=>`<div class="c"><div class="r"><b>${e(x.full_name)}</b><span class="b">${e(x.specialty)}</span></div>${x.bio?`<p class="m">${e(x.bio)}</p>`:''}<div class="r"><span>${x.price} جنيه للاستشارة</span><a class="btn" href="#/book/${e(x.id)}">احجز</a></div></div>`).join('')||'<p class="m">لسه مفيش خبراء متاحين. ارجع قريب.</p>'));
+}
+
+function Login(){
+  const su=mode=='signup';
+  out(`<h1>${su?'حساب جديد':'دخول'}</h1><div class="c">${su?`<input id="nm" placeholder="الاسم"><input id="ph" placeholder="رقم التليفون (للإدارة بس)"><select id="rl"><option value="client">عميل (محتاج استشارة)</option><option value="expert">خبير (دكتور / خريج زراعة)</option><option value="supplier">مورّد (شركة منتجات زراعية)</option></select>`:''}<input id="em" type="email" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر"><button onclick="auth()">${su?'سجّل':'دخول'}</button><p id="er" class="er"></p></div><button class="s" onclick="mode='${su?'login':'signup'}';Login()">${su?'عندي حساب':'معنديش حساب'}</button>${su?'<p class="m">الخبراء والشركات بيتعتمدوا بعد مراجعة الإدارة.</p>':''}`);
+}
+async function auth(){
+  const email=V('em'),password=$('#pw').value;
+  if(mode=='login'){
+    const {error}=await sb.auth.signInWithPassword({email,password});
+    return error?err('الإيميل أو كلمة السر غلط'):(location.hash='#/my');
+  }
+  if(password.length<8||!V('nm')||!V('ph'))return err('اكتب الاسم والتليفون وكلمة سر 8 حروف على الأقل');
+  const {error}=await sb.auth.signUp({email,password,options:{data:{full_name:V('nm'),phone:V('ph'),role:V('rl')}}});
+  if(error)return err(error.message);
+  const x=$('#er');x.className='ok';x.textContent='اتبعتلك رسالة على الإيميل. أكّد حسابك وبعدين سجّل دخول.';
+}
+
+async function Book(id){
+  const {data:x}=await sb.from('experts_public').select('*').eq('id',id).maybeSingle();
+  if(!x)return out('<p>الخبير غير متاح.</p>');
+  if(!me)return out(`<h1>احجز مع ${e(x.full_name)}</h1><p><a href="#/login">سجّل دخول</a> الأول عشان تحجز.</p>`);
+  out(`<h1>احجز مع ${e(x.full_name)}</h1><p class="m">${e(x.specialty)} · ${x.price} جنيه</p><div class="c"><select id="fd">${F.map(f=>`<option>${f}</option>`).join('')}</select><textarea id="tx" rows="5" placeholder="اشرح مشكلتك بالتفصيل"></textarea><button onclick="mk('${e(x.id)}')">أكّد الحجز</button><p id="er" class="er"></p></div>`);
+}
+async function mk(id){
+  if(!V('tx'))return err('اكتب مشكلتك الأول');
+  const {error}=await sb.rpc('create_booking',{p_expert:id,p_field:V('fd'),p_text:V('tx')});
+  error?err(error.message):(location.hash='#/my');
+}
+
+async function My(){
+  if(!me)return out('<p><a href="#/login">سجّل دخول</a> الأول.</p>');
+  const {data:bk}=await sb.from('bookings').select('*').order('created_at',{ascending:false});
+  const ids=[...new Set((bk||[]).map(b=>b.expert_id))],nm={};
+  if(ids.length)((await sb.from('experts_public').select('id,full_name').in('id',ids)).data||[]).forEach(x=>nm[x.id]=x.full_name);
+  let setup='';
+  if(pf?.role=='expert'&&!(await sb.from('expert_profiles').select('user_id').eq('user_id',me.id).maybeSingle()).data)
+    setup=`<div class="c"><b>كمّل بياناتك كخبير</b><input id="sp" placeholder="تخصصك"><input id="pr" type="number" min="1" placeholder="سعر الاستشارة (جنيه)"><textarea id="bi" placeholder="نبذة قصيرة (من غير أرقام أو روابط)"></textarea><button onclick="saveEx()">حفظ</button><p id="er" class="er"></p><p class="m">بعد الحفظ الإدارة بتراجع بياناتك وتعتمدك.</p></div>`;
+  out(`<h1>أهلًا ${e(pf?.full_name)}</h1>${pf&&!pf.approved?'<p class="c">حسابك مستني اعتماد الإدارة.</p>':''}${setup}<h2>الحجوزات</h2>`+
+  ((bk||[]).map(b=>{const cl=b.client_id==me.id;return `<div class="c"><div class="r"><b>${cl?'مع '+e(nm[b.expert_id]||'الخبير'):'استشارة مؤكدة'} · ${e(b.field)}</b><span class="b">${ST[b.status]}</span></div><p class="m">${e(b.problem_text)}</p><div class="r"><span>${b.price} جنيه</span>${b.status=='confirmed'?`<a class="btn" href="#/chat/${b.id}">افتح الشات</a>`:''}</div>${cl&&b.status=='awaiting_payment'?`<p class="m">حوّل ${b.price} جنيه بفودافون كاش على المحفظة: <b>${e(WALLET||'هيظهر عند الإطلاق')}</b></p><input id="r${b.id}" placeholder="رقم العملية"><input id="f${b.id}" placeholder="الرقم اللي حوّلت منه"><button onclick="pay(${b.id})">سجّل التحويل</button><p id="e${b.id}" class="er"></p>`:''}${cl&&b.status=='under_review'?'<p class="m">الإدارة بتراجع التحويل، والشات بيتفتح بعد التأكيد.</p>':''}</div>`}).join('')||'<p class="m">مفيش حجوزات لسه.</p>'));
+}
+async function saveEx(){
+  const {error}=await sb.from('expert_profiles').insert({user_id:me.id,specialty:V('sp'),price_egp:+V('pr'),bio:V('bi')});
+  error?err(error.message):My();
+}
+async function pay(id){
+  const {error}=await sb.rpc('submit_payment',{p_kind:'booking',p_id:id,p_ref:V('r'+id),p_from:V('f'+id)});
+  error?($('#e'+id).textContent=error.message):My();
+}
+
+async function Chat(id){
+  if(!me)return out('<p><a href="#/login">سجّل دخول</a> الأول.</p>');
+  cid=+id;
+  out(`<h1>الاستشارة</h1><div class="ms" id="ms"></div><input id="mt" placeholder="اكتب رسالتك"><button onclick="snd()">إرسال</button><p id="er" class="er"></p>`);
+  await ld();tm=setInterval(ld,5000);
+}
+async function ld(){
+  const {data}=await sb.from('messages').select('*').eq('booking_id',cid).order('created_at'),m=$('#ms');
+  if(m)m.innerHTML=(data||[]).map(x=>`<div class="g ${x.sender_id==me.id?'me':''}">${e(x.body)}</div>`).join('')||'<p class="m">ابدأ الكلام واشرح تفاصيل المشكلة هنا.</p>';
+}
+async function snd(){
+  const t=V('mt');if(!t)return;
+  const {error}=await sb.from('messages').insert({booking_id:cid,sender_id:me.id,body:t});
+  if(error)err(error.code=='23514'?'ممنوع أرقام التليفون والروابط والإيميلات في الشات':'مقدرتش أبعت الرسالة');
+  else{$('#mt').value='';err('');ld()}
+}
+
+async function Admin(){
+  if(pf?.role!='admin')return out('<p>غير مسموح.</p>');
+  const {data:p}=await sb.from('payments').select('*').eq('status','under_review').order('created_at');
+  const {data:u}=await sb.from('profiles').select('*').in('role',['expert','supplier']).eq('approved',false);
+  const ids=(u||[]).map(x=>x.id),ep=ids.length?(await sb.from('expert_profiles').select('*').in('user_id',ids)).data||[]:[];
+  out(`<h1>لوحة الإدارة</h1><p id="er" class="er"></p><h2>تحويلات للمراجعة</h2>`+
+  ((p||[]).map(x=>`<div class="c"><b>${x.amount} جنيه</b> · ${x.booking_id?'حجز '+x.booking_id:'طلب '+x.order_id}<p class="m">رقم العملية: ${e(x.reference)} · من: ${e(x.from_number)}</p><div class="r"><button onclick="rv(${x.id},true)">أكّد الدفع</button><button class="x" onclick="rv(${x.id},false)">ارفض</button></div></div>`).join('')||'<p class="m">مفيش تحويلات للمراجعة.</p>')+
+  `<h2>مستنية اعتماد</h2>`+
+  ((u||[]).map(x=>{const q=ep.find(y=>y.user_id==x.id);return `<div class="c"><b>${e(x.full_name)}</b> <span class="b">${x.role=='expert'?'خبير':'مورّد'}</span>${q?`<p class="m">${e(q.specialty)} · ${q.price_egp} جنيه</p>`:''}<p class="m">راجع الشهادات قبل الاعتماد.</p><button onclick="ap('${e(x.id)}')">اعتمد</button></div>`}).join('')||'<p class="m">مفيش حاجة مستنية.</p>'));
+}
+async function rv(id,ok){const {error}=await sb.rpc('review_payment',{p_payment:id,p_ok:ok});error?err(error.message):Admin()}
+async function ap(id){const {error}=await sb.from('profiles').update({approved:true}).eq('id',id);error?err(error.message):Admin()}
+
+window.onhashchange=route;
+sb.auth.onAuthStateChange((ev,s)=>{if(ev=='SIGNED_IN'||ev=='SIGNED_OUT')setTimeout(async()=>{await setUser(s);route()},0)});
+(async()=>{await setUser((await sb.auth.getSession()).data.session);route()})();
+</script>
+</body>
+</html>
