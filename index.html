@@ -48,7 +48,7 @@ V=id=>($('#'+id)?.value||'').trim();
 async function setUser(s){
   me=s?s.user:null;pf=null;
   if(me)pf=(await sb.from('profiles').select('*').eq('id',me.id).single()).data;
-  $('#nv').innerHTML=me?`<a href="#/">الخبراء</a> &nbsp; <a href="#/my">حجوزاتي</a> &nbsp; ${pf?.role=='admin'?'<a href="#/admin">الإدارة</a> &nbsp; ':''}<a href="#" onclick="out_()">خروج</a>`:'<a href="#/login">دخول / حساب جديد</a>';
+  $('#nv').innerHTML=me?`<a href="#/">الخبراء</a> &nbsp; <a href="#/shop">المنتجات</a> &nbsp; <a href="#/my">حجوزاتي</a> &nbsp; ${pf?.role=='admin'?'<a href="#/admin">الإدارة</a> &nbsp; ':''}<a href="#" onclick="out_()">خروج</a>`:'<a href="#/shop">المنتجات</a> &nbsp; <a href="#/login">دخول / حساب جديد</a>';
 }
 async function out_(){await sb.auth.signOut();location.hash='#/'}
 
@@ -56,7 +56,7 @@ async function route(){
   clearInterval(tm);
   const [p,a]=location.hash.slice(2).split('/');
   out('<p class="m">جاري التحميل...</p>');
-  await ({login:Login,book:Book,my:My,chat:Chat,admin:Admin}[p]||Home)(a);
+  await ({login:Login,book:Book,my:My,chat:Chat,admin:Admin,shop:Shop,order:Order}[p]||Home)(a);
 }
 
 async function Home(){
@@ -101,8 +101,9 @@ async function My(){
   let setup='';
   if(pf?.role=='expert'&&!(await sb.from('expert_profiles').select('user_id').eq('user_id',me.id).maybeSingle()).data)
     setup=`<div class="c"><b>كمّل بياناتك كخبير</b><input id="sp" placeholder="تخصصك"><input id="pr" type="number" min="1" placeholder="سعر الاستشارة (جنيه)"><textarea id="bi" placeholder="نبذة قصيرة (من غير أرقام أو روابط)"></textarea><button onclick="saveEx()">حفظ</button><p id="er" class="er"></p><p class="m">بعد الحفظ الإدارة بتراجع بياناتك وتعتمدك.</p></div>`;
+  const extra=await Extra();
   out(`<h1>أهلًا ${e(pf?.full_name)}</h1>${pf&&!pf.approved?'<p class="c">حسابك مستني اعتماد الإدارة.</p>':''}${setup}<h2>الحجوزات</h2>`+
-  ((bk||[]).map(b=>{const cl=b.client_id==me.id;return `<div class="c"><div class="r"><b>${cl?'مع '+e(nm[b.expert_id]||'الخبير'):'استشارة مؤكدة'} · ${e(b.field)}</b><span class="b">${ST[b.status]}</span></div><p class="m">${e(b.problem_text)}</p><div class="r"><span>${b.price} جنيه</span>${b.status=='confirmed'?`<a class="btn" href="#/chat/${b.id}">افتح الشات</a>`:''}</div>${cl&&b.status=='awaiting_payment'?`<p class="m">حوّل ${b.price} جنيه بفودافون كاش على المحفظة: <b>${e(WALLET||'هيظهر عند الإطلاق')}</b></p><input id="r${b.id}" placeholder="رقم العملية"><input id="f${b.id}" placeholder="الرقم اللي حوّلت منه"><button onclick="pay(${b.id})">سجّل التحويل</button><p id="e${b.id}" class="er"></p>`:''}${cl&&b.status=='under_review'?'<p class="m">الإدارة بتراجع التحويل، والشات بيتفتح بعد التأكيد.</p>':''}</div>`}).join('')||'<p class="m">مفيش حجوزات لسه.</p>'));
+  ((bk||[]).map(b=>{const cl=b.client_id==me.id;return `<div class="c"><div class="r"><b>${cl?'مع '+e(nm[b.expert_id]||'الخبير'):'استشارة مؤكدة'} · ${e(b.field)}</b><span class="b">${ST[b.status]}</span></div><p class="m">${e(b.problem_text)}</p><div class="r"><span>${b.price} جنيه</span>${b.status=='confirmed'?`<a class="btn" href="#/chat/${b.id}">افتح الشات</a>`:''}</div>${cl&&b.status=='awaiting_payment'?`<p class="m">حوّل ${b.price} جنيه بفودافون كاش على المحفظة: <b>${e(WALLET||'هيظهر عند الإطلاق')}</b></p><input id="r${b.id}" placeholder="رقم العملية"><input id="f${b.id}" placeholder="الرقم اللي حوّلت منه"><button onclick="pay(${b.id})">سجّل التحويل</button><p id="e${b.id}" class="er"></p>`:''}${cl&&b.status=='under_review'?'<p class="m">الإدارة بتراجع التحويل، والشات بيتفتح بعد التأكيد.</p>':''}</div>`}).join('')||'<p class="m">مفيش حجوزات لسه.</p>')+extra);
 }
 async function saveEx(){
   const {error}=await sb.from('expert_profiles').insert({user_id:me.id,specialty:V('sp'),price_egp:+V('pr'),bio:V('bi')});
@@ -134,14 +135,90 @@ async function Admin(){
   if(pf?.role!='admin')return out('<p>غير مسموح.</p>');
   const {data:p}=await sb.from('payments').select('*').eq('status','under_review').order('created_at');
   const {data:u}=await sb.from('profiles').select('*').in('role',['expert','supplier']).eq('approved',false);
+  const {data:pp}=await sb.from('products').select('*').eq('approved',false);
   const ids=(u||[]).map(x=>x.id),ep=ids.length?(await sb.from('expert_profiles').select('*').in('user_id',ids)).data||[]:[];
   out(`<h1>لوحة الإدارة</h1><p id="er" class="er"></p><h2>تحويلات للمراجعة</h2>`+
   ((p||[]).map(x=>`<div class="c"><b>${x.amount} جنيه</b> · ${x.booking_id?'حجز '+x.booking_id:'طلب '+x.order_id}<p class="m">رقم العملية: ${e(x.reference)} · من: ${e(x.from_number)}</p><div class="r"><button onclick="rv(${x.id},true)">أكّد الدفع</button><button class="x" onclick="rv(${x.id},false)">ارفض</button></div></div>`).join('')||'<p class="m">مفيش تحويلات للمراجعة.</p>')+
   `<h2>مستنية اعتماد</h2>`+
-  ((u||[]).map(x=>{const q=ep.find(y=>y.user_id==x.id);return `<div class="c"><b>${e(x.full_name)}</b> <span class="b">${x.role=='expert'?'خبير':'مورّد'}</span>${q?`<p class="m">${e(q.specialty)} · ${q.price_egp} جنيه</p>`:''}<p class="m">راجع الشهادات قبل الاعتماد.</p><button onclick="ap('${e(x.id)}')">اعتمد</button></div>`}).join('')||'<p class="m">مفيش حاجة مستنية.</p>'));
+  ((u||[]).map(x=>{const q=ep.find(y=>y.user_id==x.id);return `<div class="c"><b>${e(x.full_name)}</b> <span class="b">${x.role=='expert'?'خبير':'مورّد'}</span>${q?`<p class="m">${e(q.specialty)} · ${q.price_egp} جنيه</p>`:''}<p class="m">راجع الشهادات قبل الاعتماد.</p><button onclick="ap('${e(x.id)}')">اعتمد</button></div>`}).join('')||'<p class="m">مفيش حاجة مستنية.</p>')+`<h2>منتجات مستنية الاعتماد</h2>`+((pp||[]).map(x=>`<div class="c"><b>${e(x.name)}</b> <span class="b">${e(x.category)}</span><p class="m">سعر الشركة ${x.supplier_price} جنيه / ${e(x.unit)} · مخزون ${x.stock}</p>${x.description?`<p class="m">${e(x.description)}</p>`:''}<button onclick="apP(${x.id})">اعتمد</button></div>`).join('')||'<p class="m">مفيش منتجات مستنية.</p>'));
 }
 async function rv(id,ok){const {error}=await sb.rpc('review_payment',{p_payment:id,p_ok:ok});error?err(error.message):Admin()}
 async function ap(id){const {error}=await sb.from('profiles').update({approved:true}).eq('id',id);error?err(error.message):Admin()}
+
+
+/* ===== المنتجات والطلبات ===== */
+const OS={...ST,shipped:'اتشحن',cancelled:'اتلغى'},
+GV=['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الدقهلية','الغربية','المنوفية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','شمال سيناء','جنوب سيناء','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح'],
+CT=['أسمدة','مبيدات','بذور وتقاوي','أدوات ري','معدات وأدوات','أعلاف','منتجات أخرى'],
+opts=a=>a.map(x=>`<option>${e(x)}</option>`).join('');
+
+async function Shop(){
+  const {data}=await sb.from('products_public').select('*').order('id',{ascending:false});
+  out(`<h1>المنتجات الزراعية</h1><p class="m">منتجات من شركات معتمدة. السعر شامل نسبة المنصة، والتوصيل بيتحسب حسب المحافظة.</p>`+
+  ((data||[]).map(x=>`<div class="c"><div class="r"><b>${e(x.name)}</b><span class="b">${e(x.category)}</span></div><p class="m">${e(x.company_name)}${x.description?' · '+e(x.description):''}</p><div class="r"><span>${x.price} جنيه / ${e(x.unit)}</span>${x.stock>0?`<a class="btn" href="#/order/${x.id}">اطلب</a>`:'<span class="m">غير متوفر</span>'}</div></div>`).join('')||'<p class="m">لسه مفيش منتجات. ارجع قريب.</p>'));
+}
+
+async function Order(id){
+  const {data:x}=await sb.from('products_public').select('*').eq('id',id).maybeSingle();
+  if(!x)return out('<p>المنتج غير متاح.</p>');
+  if(!me)return out(`<h1>${e(x.name)}</h1><p><a href="#/login">سجّل دخول</a> الأول عشان تطلب.</p>`);
+  const {data:sr}=await sb.from('shipping_rates').select('*').eq('supplier_id',x.supplier_id).not('price','is',null);
+  if(!(sr||[]).length)return out(`<h1>${e(x.name)}</h1><p>الشركة لسه ما حدّدتش مناطق التوصيل.</p>`);
+  out(`<h1>${e(x.name)}</h1><p class="m">${e(x.company_name)} · ${x.price} جنيه / ${e(x.unit)} · المتاح ${x.stock}</p><div class="c"><input id="qt" type="number" min="1" max="${x.stock}" value="1"><select id="gv">${sr.map(s=>`<option value="${e(s.governorate)}">${e(s.governorate)} (توصيل ${s.price} جنيه)</option>`).join('')}</select><textarea id="ad" rows="3" placeholder="العنوان بالتفصيل"></textarea><input id="ph" placeholder="رقم التليفون للتوصيل"><button onclick="mkOd(${x.id})">أكّد الطلب</button><p id="er" class="er"></p><p class="m">عنوانك وتليفونك بيظهروا للشركة بعد تأكيد الدفع بس.</p></div>`);
+}
+async function mkOd(id){
+  const q=+V('qt');
+  if(!(q>0)||!V('ad')||!V('ph'))return err('اكتب الكمية والعنوان والتليفون');
+  const {error}=await sb.rpc('create_order',{p_product:id,p_qty:q,p_gov:V('gv'),p_address:V('ad'),p_phone:V('ph')});
+  error?err(error.message):(location.hash='#/my');
+}
+
+const payBox=o=>`<p class="m">حوّل ${o.total} جنيه بفودافون كاش على المحفظة: <b>${e(WALLET||'هيظهر عند الإطلاق')}</b></p><input id="ro${o.id}" placeholder="رقم العملية"><input id="fo${o.id}" placeholder="الرقم اللي حوّلت منه"><button onclick="payO(${o.id})">سجّل التحويل</button><p id="eo${o.id}" class="er"></p>`;
+async function payO(id){
+  const {error}=await sb.rpc('submit_payment',{p_kind:'order',p_id:id,p_ref:V('ro'+id),p_from:V('fo'+id)});
+  error?($('#eo'+id).textContent=error.message):My();
+}
+
+async function Extra(){
+  const {data:od}=await sb.from('orders').select('*').order('created_at',{ascending:false}),
+  mine=(od||[]).filter(o=>o.client_id==me.id),inc=(od||[]).filter(o=>o.supplier_id==me.id),pn={},
+  pids=[...new Set((od||[]).map(o=>o.product_id))];
+  if(pids.length)((await sb.from('products_public').select('id,name').in('id',pids)).data||[]).forEach(x=>pn[x.id]=x.name);
+  let h='<h2>طلباتي</h2>'+(mine.map(o=>`<div class="c"><div class="r"><b>${e(pn[o.product_id]||'منتج')} × ${o.qty}</b><span class="b">${OS[o.status]}</span></div><p class="m">${e(o.governorate)} · توصيل ${o.shipping_price} جنيه</p><div class="r"><span>${o.total} جنيه</span></div>${o.status=='awaiting_payment'?payBox(o):''}${o.status=='under_review'?'<p class="m">الإدارة بتراجع التحويل.</p>':''}</div>`).join('')||'<p class="m">مفيش طلبات لسه. <a href="#/shop">تصفح المنتجات</a></p>');
+  if(pf?.role=='supplier')h+=await Supplier(inc,pn);
+  return h;
+}
+
+async function Supplier(inc,pn){
+  const {data:sp}=await sb.from('supplier_profiles').select('*').eq('user_id',me.id).maybeSingle();
+  if(!sp)return `<h2>بيانات الشركة</h2><div class="c"><input id="cn" placeholder="اسم الشركة"><textarea id="rp" placeholder="سياسة الاسترجاع (من غير أرقام أو روابط)"></textarea><button onclick="saveSup()">حفظ</button><p id="er" class="er"></p></div>`;
+  const [{data:pr},{data:sr}]=await Promise.all([
+    sb.from('products').select('*').eq('supplier_id',me.id).order('id',{ascending:false}),
+    sb.from('shipping_rates').select('*').eq('supplier_id',me.id).order('governorate')]);
+  return `<h2>منتجاتي</h2><div class="c"><b>أضف منتج</b><input id="pn" placeholder="اسم المنتج"><select id="pc">${opts(CT)}</select><input id="pu" placeholder="الوحدة (شيكارة، لتر، كيلو...)"><input id="pp" type="number" min="1" placeholder="سعرك للوحدة (جنيه)"><input id="ps" type="number" min="0" placeholder="الكمية المتاحة"><textarea id="pd" placeholder="وصف قصير"></textarea><button onclick="addProd()">أضف للمراجعة</button><p id="er" class="er"></p></div>`+
+  ((pr||[]).map(x=>`<div class="c"><div class="r"><b>${e(x.name)}</b><span class="b">${x.approved?'منشور':'مستني موافقة الإدارة'}</span></div><p class="m">سعرك ${x.supplier_price} جنيه / ${e(x.unit)} · المخزون ${x.stock}</p></div>`).join(''))+
+  `<h2>أسعار التوصيل</h2><div class="c"><select id="sg">${opts(GV)}</select><input id="sc" type="number" min="0" placeholder="سعر التوصيل للمحافظة (جنيه)"><button onclick="saveShip()">حفظ</button><p id="es" class="er"></p>${(sr||[]).map(x=>`<p class="m">${e(x.governorate)}: ${x.price} جنيه</p>`).join('')||'<p class="m">ضيف المحافظات اللي بتوصّلها.</p>'}</div>`+
+  `<h2>طلبات مؤكدة ليك</h2>`+(inc.map(o=>`<div class="c"><div class="r"><b>${e(pn[o.product_id]||'منتج')} × ${o.qty}</b><span class="b">${OS[o.status]}</span></div><p class="m">${e(o.governorate)} · ${e(o.address)}<br>تليفون: ${e(o.phone)}</p><div class="r"><span>مستحقاتك ${o.total-o.platform_fee} جنيه</span>${o.status=='confirmed'?`<button onclick="shipO(${o.id})">اتشحن</button>`:''}</div></div>`).join('')||'<p class="m">مفيش طلبات مؤكدة لسه.</p>');
+}
+async function saveSup(){
+  if(!V('cn'))return err('اكتب اسم الشركة');
+  const {error}=await sb.from('supplier_profiles').insert({user_id:me.id,company_name:V('cn'),return_policy:V('rp')});
+  error?err(error.message):My();
+}
+async function addProd(){
+  const price=+V('pp'),stock=+V('ps');
+  if(!V('pn')||!V('pu')||!(price>0)||V('ps')===''||!(stock>=0))return err('اكتب الاسم والوحدة والسعر والكمية');
+  const {error}=await sb.from('products').insert({supplier_id:me.id,name:V('pn'),category:V('pc'),unit:V('pu'),supplier_price:price,stock,description:V('pd')});
+  error?err(error.message):My();
+}
+async function saveShip(){
+  const c=V('sc');
+  if(c===''||!(+c>=0))return ($('#es').textContent='اكتب سعر التوصيل');
+  const {error}=await sb.from('shipping_rates').upsert({supplier_id:me.id,governorate:V('sg'),price:+c});
+  error?($('#es').textContent=error.message):My();
+}
+async function shipO(id){const {error}=await sb.rpc('mark_shipped',{p_order:id});error?alert(error.message):My()}
+async function apP(id){const {error}=await sb.from('products').update({approved:true}).eq('id',id);error?err(error.message):Admin()}
 
 window.onhashchange=route;
 sb.auth.onAuthStateChange((ev,s)=>{if(ev=='SIGNED_IN'||ev=='SIGNED_OUT')setTimeout(async()=>{await setUser(s);route()},0)});
